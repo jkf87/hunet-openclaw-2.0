@@ -1,0 +1,23 @@
+# 휴넷 오픈클로 2.0 — 강좌 자료
+
+OpenClaw 2.0 활용 강좌의 자료 저장소입니다. 각 강의별 자료는 강의 폴더(`1강/`, `2강/`, ...)에 정리됩니다.
+
+## 강의 목록
+
+| 강의 | 주제 | 자료 |
+|---|---|---|
+| 2강 | Gmail 새 메일 자동 알림 연동 (gog + Pub/Sub + hooks) | [2강/](./2강/) |
+
+## 자료 사용 방법
+
+각 강의 폴더 안의 `skills/<스킬이름>/SKILL.md`는 OpenClaw 스킬 형식입니다. 실습 환경에 설치하려면:
+
+```powershell
+# 스킬 폴더를 OpenClaw 전역 스킬 루트로 복사
+Copy-Item -Recurse ".\2강\gmail-gog-integration" "$env:USERPROFILE\.openclaw\skills\gmail-gog-integration"
+
+# 새 세션에서 스킬 로드 확인
+openclaw skills list
+```
+
+설치 후 채팅에서 "Gmail 연동 설정 시작해줘" 같은 요청을 하면 에이전트가 이 스킬의 절차를 따라 진행합니다.
