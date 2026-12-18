@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>폴더 트리맵</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: #0d1014; color: #d7dde8; font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+header { padding: 10px 14px 8px; border-bottom: 1px solid #232a35; background: #111520; }
+.hrow1 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.title { font-size: 16px; font-weight: 700; color: #f0f4fa; }
+.title .root { color: #7fa3d8; font-weight: 600; }
+#stats { font-size: 12px; color: #8b96a8; }
+.hrow2 { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+input[type=text], select { background: #1a2130; color: #d7dde8; border: 1px solid #2c3648; border-radius: 6px; padding: 5px 10px; font-size: 12px; outline: none; font-family: inherit; }
+input[type=text] { width: 210px; }
+input[type=text]:focus { border-color: #4a7dc0; }
+button, label.btn { background: #22304a; color: #d7e4f4; border: 1px solid #33476b; border-radius: 6px; padding: 5px 12px; font-size: 12px; cursor: pointer; font-family: inherit; }
+button:hover, label.btn:hover { background: #2b3d5e; }
+button:disabled { opacity: .4; cursor: default; }
+#cleanBtn.on { background: #5a2330; border-color: #8a3547; color: #ffb3c0; }
+.hint { font-size: 11px; color: #6d7890; }
+#crumb { margin-top: 8px; font-size: 12px; color: #929db0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#crumb .seg { cursor: pointer; color: #7fa3d8; }
+#crumb .seg:hover { text-decoration: underline; }
+#crumb .cur { color: #e8eef7; font-weight: 600; }
+#crumb .sp { color: #5a6478; }
+#legend { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; font-size: 11px; color: #8b96a8; }
+.chip { display: inline-flex; align-items: center; gap: 4px; }
+.chip .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+main { flex: 1; position: relative; min-height: 0; }
+canvas { position: absolute; inset: 0; display: block; }
+#ov { pointer-events: none; }
+footer { display: flex; gap: 12px; align-items: center; padding: 6px 14px; font-size: 12px; color: #9aa5b7; border-top: 1px solid #232a35; background: #111520; }
+#hoverInfo { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pinInfo { max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pinInfo .path { color: #d0d9e6; user-select: all; }
+#pinInfo .ok { color: #57bb8a; }
+footer button { margin-left: 6px; padding: 2px 8px; font-size: 11px; }
+body.dragging main { outline: 2px dashed #5a9bd8; outline-offset: -6px; }
+#tip { position: fixed; pointer-events: none; z-index: 10; display: none; background: rgba(16,20,28,.96); border: 1px solid #33415a; border-radius: 6px; padding: 7px 10px; font-size: 12px; color: #d7dde8; max-width: 440px; box-shadow: 0 4px 16px rgba(0,0,0,.5); line-height: 1.55; }
+#tip .tname { font-weight: 700; color: #fff; word-break: break-all; }
+#tip .tsub { color: #8b96a8; font-size: 11px; word-break: break-all; }
+#bar { position: fixed; right: 16px; bottom: 56px; background: #1a2130; border: 1px solid #8a3547; border-radius: 10px; padding: 10px 12px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.55); z-index: 5; width: 370px; max-width: calc(100vw - 32px); }
+body.cleanup #bar { display: block; }
+#barCnt { font-size: 12px; color: #ffb3c0; margin-bottom: 8px; font-weight: 600; }
+#bar .brow { display: flex; gap: 8px; flex-wrap: wrap; }
+#bar button.danger { background: #5a2330; border-color: #8a3547; color: #ffc7d1; }
+#bar button.danger:hover { background: #6d2a3a; }
+#bar .note { font-size: 10px; color: #7d8899; margin-top: 7px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow1">
+    <div class="title">🗂️ 폴더 트리맵 <span class="root" id="rootName"></span></div>
+    <div id="stats"></div>
+  </div>
+  <div class="hrow2">
+    <input type="text" id="search" placeholder="이름으로 검색…">
+    <select id="minSize">
+      <option value="0">모든 크기</option>
+      <option value="1048576">1 MB 이상</option>
+      <option value="10485760">10 MB 이상</option>
+      <option value="104857600">100 MB 이상</option>
+      <option value="1073741824">1 GB 이상</option>
+    </select>
+    <button id="upBtn">⬆ 상위 폴더</button>
+    <button id="cleanBtn">🗑 정리 모드</button>
+    <label class="btn" for="folderInput">📂 다른 폴더 열기</label>
+    <input type="file" id="folderInput" webkitdirectory multiple hidden>
+    <span class="hint" id="matchInfo"></span>
+  </div>
+  <div id="crumb"></div>
+  <div id="legend"></div>
+</header>
+<main id="main"><canvas id="cv"></canvas><canvas id="ov"></canvas></main>
+<div id="bar">
+  <div id="barCnt">타일을 클릭하여 삭제할 항목을 선택하세요</div>
+  <div class="brow">
+    <button id="delBtn" class="danger" disabled>🗑 선택 삭제</button>
+    <button id="scriptBtn" disabled>📄 스크립트 저장</button>
+    <button id="clearBtn" disabled>✖ 전체 해제</button>
+  </div>
+  <div class="note">• 폴더 전체를 선택하려면 폴더 타일을 클릭 — 폴더 내용 전체가 삭제됩니다<br>• 선택 삭제: 브라우저에서 즉시 영구 삭제 (Chrome/Edge)<br>• 스크립트 저장: .bat 생성 → 더블클릭하면 휴지통으로 이동 (되돌리기 가능)</div>
+</div>
+<footer><span id="hoverInfo">폴더 클릭: 확대 · 파일 클릭: 경로 복사 · 🗑 정리 모드: 선택 삭제 · Esc: 상위 폴더</span><span id="pinInfo"></span></footer>
+<div id="tip"></div>
+<script>
+'use strict';
+var DATA = __TREEMAP_DATA__;
+var ROOT_NAME = __ROOT_NAME__;
+var ROOT_PATH = __ROOT_PATH__;
+var SCAN_TIME = __SCAN_TIME__;
+
+var CATS = [
+  { label: '이미지', color: '#e8963c' },
+  { label: '동영상', color: '#e05a72' },
+  { label: '오디오', color: '#9c6ee0' },
+  { label: '문서', color: '#5a9bd8' },
+  { label: '압축', color: '#d8b84a' },
+  { label: '코드/개발', color: '#57bb8a' },
+  { label: '실행/설치', color: '#4ec3d9' },
+  { label: '기타', color: '#8a93a5' }
+];
+var CAT = {};
+for (var ci = 0; ci < CATS.length; ci++) CAT[CATS[ci].label] = CATS[ci];
+var EXT = {};
+function regExt(label, list) { var a = list.split(' '); for (var ei = 0; ei < a.length; ei++) EXT[a[ei]] = CAT[label]; }
+regExt('이미지', 'jpg jpeg png gif webp bmp svg heic heif tif tiff ico psd');
+regExt('동영상', 'mp4 mkv avi mov wmv flv webm m4v mpg mpeg ts 3gp');
+regExt('오디오', 'mp3 wav flac m4a ogg wma aac opus mid');
+regExt('문서', 'pdf doc docx xls xlsx ppt pptx txt md hwp hwpx csv rtf epub');
+regExt('압축', 'zip rar 7z tar gz bz2 xz zst iso cab');
+regExt('코드/개발', 'js ts html htm css py java c cpp h hpp cs go rs rb php sh ps1 json xml yml yaml toml ini conf log sql ipynb');
+regExt('실행/설치', 'exe msi msix dll apk dmg pkg deb rpm appx bat cmd scr');
+function catOf(name) {
+  var i = name.lastIndexOf('.');
+  if (i <= 0 || i === name.length - 1) return CAT['기타'];
+  return EXT[name.slice(i + 1).toLowerCase()] || CAT['기타'];
+}
+function fmtSize(b) {
+  b = b || 0;
+  if (b < 1024) return b + ' B';
+  var u = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  var i = -1;
+  do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+  return (b >= 100 ? b.toFixed(0) : b.toFixed(1)) + ' ' + u[i];
+}
+function fmtInt(n) { return (n || 0).toLocaleString('ko-KR'); }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function el(id) { return document.getElementById(id); }
+
+function buildTree(items, rootName) {
+  var root = { type: 'dir', name: rootName, dirs: {}, files: [], parent: null };
+  for (var i = 0; i < items.length; i++) {
+    var segs = String(items[i].p || '').split('/');
+    var node = root;
+    for (var j = 0; j < segs.length - 1; j++) {
+      var sg = segs[j];
+      if (!sg) continue;
+      if (!node.dirs[sg]) node.dirs[sg] = { type: 'dir', name: sg, dirs: {}, files: [], parent: node };
+      node = node.dirs[sg];
+    }
+    var fn = segs[segs.length - 1];
+    if (fn) node.files.push({ type: 'file', name: fn, size: items[i].s || 0, parent: node });
+  }
+  computeNode(root);
+  return root;
+}
+function computeNode(d) {
+  var v = 0, fc = d.files.length, dc = 0;
+  for (var i = 0; i < d.files.length; i++) v += Math.max(d.files[i].size, 1);
+  d.dirArr = [];
+  for (var k in d.dirs) {
+    var c = d.dirs[k];
+    computeNode(c);
+    v += c.value; fc += c.fileCount; dc += c.dirCount + 1;
+    d.dirArr.push(c);
+  }
+  d.dirArr.sort(function (a, b) { return b.value - a.value; });
+  d.files.sort(function (a, b) { return b.size - a.size; });
+  d.value = v; d.fileCount = fc; d.dirCount = dc;
+}
+function relPath(n) {
+  var p = [];
+  while (n && n.parent) { p.unshift(n.name); n = n.parent; }
+  return p.join('/');
+}
+function fullPath(n) {
+  if (n && !n.parent) return ROOT_PATH || ROOT_NAME;
+  var rp = relPath(n);
+  return ROOT_PATH ? ROOT_PATH + '/' + rp : (rp || ROOT_NAME);
+}
+
+var ROOT = buildTree(DATA, ROOT_NAME);
+var DISP = null, view = null, crumbChain = [];
+var hitRects = [];
+var W = 0, H = 0;
+var hoverRect = null;
+var searchEl, minSel, upBtn, crumbEl, statsEl, legendEl, hoverEl, pinEl, tipEl, cv, ov, ctx, octx, folderInput, rootNameEl, matchEl;
+var cleanBtn, barCnt, delBtn, scriptBtn, clearBtn;
+var cleanMode = false;
+var selected = new Map();
+var rootHandle = null;
+var deleting = false;
+var FONT_S = '"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+var FOLDER_BG = ['#151920', '#181d26', '#1c222c', '#20262f', '#242b36'];
+
+function buildDisplay() {
+  var q = (searchEl.value || '').trim().toLowerCase();
+  var min = parseInt(minSel.value, 10) || 0;
+  var hasQ = q.length > 0;
+  function walk(d, force) {
+    var files = [], dsubs = [], val = 0, fc = 0, dc = 0;
+    for (var i = 0; i < d.files.length; i++) {
+      var f = d.files[i];
+      if (f.size >= min && (force || !hasQ || f.name.toLowerCase().indexOf(q) >= 0)) {
+        files.push(f); val += Math.max(f.size, 1); fc++;
+      }
+    }
+    for (var j = 0; j < d.dirArr.length; j++) {
+      var sub = d.dirArr[j];
+      var cd = walk(sub, force || (hasQ && sub.name.toLowerCase().indexOf(q) >= 0));
+      if (cd) { dsubs.push(cd); val += cd.value; fc += cd.fileCount; dc += cd.dirCount + 1; }
+    }
+    if (!files.length && !dsubs.length) return null;
+    var node = { type: 'dir', name: d.name, real: d, files: files, dsubs: dsubs, value: val, fileCount: fc, dirCount: dc, parent: null };
+    for (var m = 0; m < dsubs.length; m++) dsubs[m].parent = node;
+    return node;
+  }
+  var rootDisp = walk(ROOT, false);
+  if (hasQ || min > 0) {
+    matchEl.textContent = rootDisp ? ('필터: 파일 ' + fmtInt(rootDisp.fileCount) + '개 · ' + fmtSize(rootDisp.value)) : '필터: 일치 항목 없음';
+  } else matchEl.textContent = '';
+  return rootDisp;
+}
+function rebuild() {
+  DISP = buildDisplay();
+  view = DISP;
+  updateCrumb();
+  updateStats();
+  updateLegend();
+  draw();
+}
+function updateStats() {
+  statsEl.textContent = '파일 ' + fmtInt(ROOT.fileCount) + '개 · 폴더 ' + fmtInt(ROOT.dirCount) + '개 · 총 ' + fmtSize(ROOT.value) + (SCAN_TIME ? ' · 스캔 ' + SCAN_TIME : '');
+  statsEl.title = ROOT_PATH || ROOT_NAME;
+}
+function updateLegend() {
+  var st = {};
+  for (var i = 0; i < CATS.length; i++) st[CATS[i].label] = { count: 0, size: 0 };
+  (function rec(d) {
+    for (var a = 0; a < d.files.length; a++) { var c = catOf(d.files[a].name); st[c.label].count++; st[c.label].size += d.files[a].size; }
+    for (var k in d.dirs) rec(d.dirs[k]);
+  })(ROOT);
+  var h = '';
+  for (var j = 0; j < CATS.length; j++) {
+    var cat = CATS[j], s = st[cat.label];
+    if (!s.count) continue;
+    h += '<span class="chip"><span class="sw" style="background:' + cat.color + '"></span>' + esc(cat.label) + ' ' + fmtSize(s.size) + '</span>';
+  }
+  legendEl.innerHTML = h;
+}
+function updateCrumb() {
+  crumbChain = [];
+  var n = view;
+  while (n) { crumbChain.unshift(n); n = n.parent; }
+  var h = '';
+  for (var i = 0; i < crumbChain.length; i++) {
+    if (i) h += ' <span class="sp">›</span> ';
+    if (i === crumbChain.length - 1) h += '<span class="cur">' + esc(crumbChain[i].name) + '</span>';
+    else h += '<span class="seg" data-i="' + i + '">' + esc(crumbChain[i].name) + '</span>';
+  }
+  crumbEl.innerHTML = h;
+  upBtn.disabled = !view || !view.parent;
+}
+function goUp() { if (view && view.parent) { view = view.parent; updateCrumb(); draw(); } }
+
+function worstOf(row, cand, s, w) {
+  var mx = 0, mn = Infinity;
+  for (var i = 0; i < row.length; i++) { var a = row[i].area; if (a > mx) mx = a; if (a < mn) mn = a; }
+  if (cand) { if (cand.area > mx) mx = cand.area; if (cand.area < mn) mn = cand.area; }
+  if (!(mn > 0)) mn = 1e-9;
+  if (!(s > 0)) return Infinity;
+  var w2 = w * w, s2 = s * s;
+  return Math.max(w2 * mx / s2, s2 / (w2 * mn));
+}
+function squarify(items, x, y, w, h) {
+  var out = [];
+  var n = items.length;
+  if (!n || w <= 0 || h <= 0) return out;
+  var total = 0;
+  for (var i = 0; i < n; i++) total += items[i].area;
+  if (!(total > 0)) { for (var i2 = 0; i2 < n; i2++) items[i2].area = 1; total = n; }
+  var scale = (w * h) / total;
+  var it = [];
+  for (var i3 = 0; i3 < n; i3++) it.push({ node: items[i3].node, area: items[i3].area * scale });
+  it.sort(function (a, b) { return b.area - a.area; });
+  var px = x, py = y, pw = w, ph = h, idx = 0;
+  while (idx < it.length) {
+    if (pw < 0.05 || ph < 0.05) {
+      for (; idx < it.length; idx++) out.push({ node: it[idx].node, x: px, y: py, w: 0.4, h: 0.4 });
+      break;
+    }
+    var side = Math.min(pw, ph);
+    var row = [it[idx]];
+    var s = it[idx].area;
+    idx++;
+    while (idx < it.length) {
+      var cand = it[idx];
+      var ns = s + cand.area;
+      if (worstOf(row, cand, ns, side) <= worstOf(row, null, s, side)) { row.push(cand); s = ns; idx++; }
+      else break;
+    }
+    if (pw >= ph) {
+      var rw = s / ph;
+      if (rw > pw) rw = pw;
+      var ry = py;
+      for (var k1 = 0; k1 < row.length; k1++) {
+        var rh1 = rw > 0 ? row[k1].area / rw : 0;
+        out.push({ node: row[k1].node, x: px, y: ry, w: rw, h: rh1 });
+        ry += rh1;
+      }
+      px += rw; pw -= rw;
+      if (pw < 0) pw = 0;
+    } else {
+      var rh = s / pw;
+      if (rh > ph) rh = ph;
+      var rx = px;
+      for (var k2 = 0; k2 < row.length; k2++) {
+        var rw2 = rh > 0 ? row[k2].area / rh : 0;
+        out.push({ node: row[k2].node, x: rx, y: py, w: rw2, h: rh });
+        rx += rw2;
+      }
+      py += rh; ph -= rh;
+      if (ph < 0) ph = 0;
+    }
+  }
+  return out;
+}
+
+function draw() {
+  hitRects = [];
+  ctx.clearRect(0, 0, W, H);
+  if (!view) {
+    ctx.fillStyle = '#5a6478';
+    ctx.font = '14px ' + FONT_S;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('표시할 파일이 없습니다.', W / 2, H / 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    return;
+  }
+  ctx.fillStyle = FOLDER_BG[0];
+  ctx.fillRect(0, 0, W, H);
+  hitRects.push({ node: view, x: 0, y: 0, w: W, h: H, depth: -1 });
+  drawChildren(view, 0, 0, W, H, 0);
+}
+function drawChildren(d, x, y, w, h, depth) {
+  if (w <= 0.5 || h <= 0.5) return;
+  var items = [];
+  for (var i = 0; i < d.dsubs.length; i++) items.push({ area: d.dsubs[i].value, node: d.dsubs[i] });
+  for (var j = 0; j < d.files.length; j++) items.push({ area: Math.max(d.files[j].size, 1), node: d.files[j] });
+  if (!items.length) { drawEmpty(x, y, w, h); return; }
+  var rects = squarify(items, x, y, w, h);
+  for (var k = 0; k < rects.length; k++) {
+    var r = rects[k];
+    if (r.node.type === 'dir') drawDir(r.node, r.x, r.y, Math.max(r.w, 0.5), Math.max(r.h, 0.5), depth);
+    else drawFile(r.node, r.x, r.y, Math.max(r.w, 0.5), Math.max(r.h, 0.5), depth);
+  }
+}
+function drawDir(d, x, y, w, h, depth) {
+  ctx.fillStyle = FOLDER_BG[depth % FOLDER_BG.length];
+  ctx.fillRect(x, y, w, h);
+  if (w >= 3 && h >= 3) {
+    ctx.strokeStyle = 'rgba(148,170,200,.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+  hitRects.push({ node: d, x: x, y: y, w: w, h: h, depth: depth });
+  if (h >= 36 && w >= 44) {
+    ctx.fillStyle = 'rgba(127,163,216,.14)';
+    ctx.fillRect(x + 1, y + 1, w - 2, 14);
+    ctx.font = 'bold 11px ' + FONT_S;
+    ctx.fillStyle = '#c9d6ec';
+    ctx.textBaseline = 'middle';
+    var nm = clipText(d.name, w - 12);
+    if (nm) ctx.fillText(nm, x + 6, y + 8.5);
+    var sz = fmtSize(d.value);
+    if (nm && (ctx.measureText(nm).width + ctx.measureText(sz).width + 34) < w) {
+      ctx.fillStyle = 'rgba(160,175,200,.85)';
+      ctx.textAlign = 'right';
+      ctx.fillText(sz, x + w - 6, y + 8.5);
+      ctx.textAlign = 'left';
+    }
+    ctx.textBaseline = 'alphabetic';
+    drawChildren(d, x + 3, y + 17, w - 6, h - 20, depth + 1);
+  } else if (h >= 20 && w >= 24) {
+    ctx.font = '10px ' + FONT_S;
+    ctx.fillStyle = 'rgba(190,205,230,.75)';
+    ctx.textBaseline = 'top';
+    var nm2 = clipText(d.name, w - 4);
+    if (nm2) ctx.fillText(nm2, x + 2, y + 2);
+    ctx.textBaseline = 'alphabetic';
+    drawChildren(d, x + 2, y + 13, w - 4, h - 15, depth + 1);
+  } else {
+    drawChildren(d, x + 1, y + 1, w - 2, h - 2, depth + 1);
+  }
+  if (selected.size) paintSel(relPath(d), x, y, w, h);
+}
+function drawFile(f, x, y, w, h, depth) {
+  ctx.fillStyle = catOf(f.name).color;
+  ctx.fillRect(x, y, w, h);
+  if (w >= 2 && h >= 2) {
+    ctx.strokeStyle = 'rgba(8,10,14,.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+  hitRects.push({ node: f, x: x, y: y, w: w, h: h, depth: depth });
+  if (w >= 44 && h >= 18) {
+    ctx.font = '10px ' + FONT_S;
+    ctx.fillStyle = 'rgba(12,14,18,.9)';
+    ctx.textBaseline = 'top';
+    var nm = clipText(f.name, w - 8);
+    if (nm) ctx.fillText(nm, x + 4, y + 3);
+    if (w >= 72 && h >= 32) ctx.fillText(fmtSize(f.size), x + 4, y + 15);
+    ctx.textBaseline = 'alphabetic';
+  }
+  if (selected.size) paintSel(relPath(f), x, y, w, h);
+}
+function drawEmpty(x, y, w, h) {
+  ctx.fillStyle = 'rgba(148,170,200,.06)';
+  ctx.fillRect(x, y, w, h);
+  if (w > 70 && h > 22) {
+    ctx.font = '10px ' + FONT_S;
+    ctx.fillStyle = 'rgba(140,155,180,.5)';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('(빈 폴더)', x + 3, y + h / 2);
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+function clipText(t, maxW) {
+  if (!t || maxW <= 10) return '';
+  if (ctx.measureText(t).width <= maxW) return t;
+  var s = t;
+  while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s + '…';
+}
+function setupCanvas() {
+  var rect = el('main').getBoundingClientRect();
+  var dpr = window.devicePixelRatio || 1;
+  W = Math.max(1, Math.round(rect.width));
+  H = Math.max(1, Math.round(rect.height));
+  var pair = [cv, ov];
+  for (var i = 0; i < 2; i++) {
+    pair[i].width = Math.round(W * dpr);
+    pair[i].height = Math.round(H * dpr);
+    pair[i].style.width = W + 'px';
+    pair[i].style.height = H + 'px';
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+function paintSel(rel, x, y, w, h) {
+  if (!selected.has(rel)) return;
+  ctx.fillStyle = 'rgba(224,90,114,.42)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#ff8598';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, Math.max(w - 2, 1), Math.max(h - 2, 1));
+  if (w >= 18 && h >= 18) {
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 12, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#e05a72';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 12);
+    ctx.lineTo(x + 11, y + 15.5);
+    ctx.lineTo(x + 16, y + 8);
+    ctx.stroke();
+  }
+}
+
+function nodeAt(mx, my) {
+  var best = null;
+  for (var i = 0; i < hitRects.length; i++) {
+    var r = hitRects[i];
+    if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
+      if (!best || r.depth > best.depth) best = r;
+    }
+  }
+  return best;
+}
+function onMove(e) {
+  var rect = cv.getBoundingClientRect();
+  var hit = nodeAt(e.clientX - rect.left, e.clientY - rect.top);
+  octx.clearRect(0, 0, W, H);
+  if (hit) {
+    hoverRect = hit;
+    octx.strokeStyle = 'rgba(255,255,255,.9)';
+    octx.lineWidth = 2;
+    octx.strokeRect(hit.x + 1, hit.y + 1, Math.max(hit.w - 2, 1), Math.max(hit.h - 2, 1));
+    showTip(e, hit.node);
+    cv.style.cursor = cleanMode ? 'pointer' : (hit.node.type === 'dir' ? 'pointer' : 'copy');
+    if (hit.node.type === 'dir') hoverEl.textContent = '📁 ' + hit.node.name + ' · ' + fmtSize(hit.node.value) + ' · 파일 ' + fmtInt(hit.node.fileCount) + '개';
+    else hoverEl.textContent = '📄 ' + hit.node.name + ' · ' + fmtSize(hit.node.size) + ' · ' + catOf(hit.node.name).label;
+  } else {
+    hoverRect = null;
+    tipEl.style.display = 'none';
+    cv.style.cursor = 'default';
+  }
+}
+function showTip(e, n) {
+  var pct = (view && view.value > 0) ? Math.round((n.type === 'dir' ? n.value : Math.max(n.size, 1)) / view.value * 1000) / 10 : 0;
+  var h = '';
+  if (n.type === 'dir') {
+    h += '<div class="tname">📁 ' + esc(n.name) + '</div>';
+    h += '<div class="tsub">' + fmtSize(n.value) + ' · 파일 ' + fmtInt(n.fileCount) + '개 · 폴더 ' + fmtInt(n.dirCount) + '개</div>';
+  } else {
+    h += '<div class="tname">📄 ' + esc(n.name) + '</div>';
+    h += '<div class="tsub">' + fmtSize(n.size) + ' · ' + esc(catOf(n.name).label) + '</div>';
+  }
+  h += '<div class="tsub">' + esc(fullPath(n)) + '</div>';
+  if (pct > 0) h += '<div class="tsub">현재 화면에서 ' + pct + '%</div>';
+  tipEl.innerHTML = h;
+  tipEl.style.display = 'block';
+  var tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+  var tx = e.clientX + 14, ty = e.clientY + 16;
+  if (tx + tw > window.innerWidth - 8) tx = e.clientX - tw - 12;
+  if (ty + th > window.innerHeight - 8) ty = e.clientY - th - 12;
+  tipEl.style.left = tx + 'px';
+  tipEl.style.top = ty + 'px';
+}
+function onClick(e) {
+  var rect = cv.getBoundingClientRect();
+  var hit = nodeAt(e.clientX - rect.left, e.clientY - rect.top);
+  if (!hit) return;
+  if (cleanMode) {
+    if (hit.depth >= 0 && hit.node !== view) toggleSel(hit.node);
+    return;
+  }
+  if (hit.node.type === 'dir') {
+    if (hit.node !== view) { view = hit.node; updateCrumb(); draw(); }
+  } else selectFile(hit.node);
+}
+function selectFile(f) {
+  var fp = fullPath(f);
+  pinEl.innerHTML = '📄 <span class="path">' + esc(fp) + '</span> <button id="cpBtn">경로 복사</button>';
+  el('cpBtn').addEventListener('click', function () { copyText(fp); });
+}
+function copyText(t) {
+  function done(ok) {
+    pinEl.innerHTML = (ok ? '<span class="ok">✓ 복사됨 · </span>' : '') + '📄 <span class="path">' + esc(t) + '</span>';
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(fallbackCopy(t)); });
+  } else done(fallbackCopy(t));
+}
+function fallbackCopy(t) {
+  var ta = document.createElement('textarea');
+  ta.value = t;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+function debounce(fn, ms) {
+  var t = null;
+  return function () {
+    var self = this, args = arguments;
+    if (t) clearTimeout(t);
+    t = setTimeout(function () { fn.apply(self, args); }, ms);
+  };
+}
+
+function toggleSel(node) {
+  var rel = relPath(node);
+  if (selected.has(rel)) { selected.delete(rel); }
+  else {
+    if (node.type === 'dir') {
+      var prefix = rel + '/';
+      var size = 0;
+      for (var i = 0; i < DATA.length; i++) if (DATA[i].p.indexOf(prefix) === 0) size += DATA[i].s;
+      selected.set(rel, { type: 'dir', size: size });
+    } else {
+      var sz = 0;
+      for (var j = 0; j < DATA.length; j++) if (DATA[j].p === rel) { sz = DATA[j].s; break; }
+      selected.set(rel, { type: 'file', size: sz });
+    }
+  }
+  updateBar();
+  draw();
+}
+function selectedItems() {
+  var arr = [];
+  selected.forEach(function (v, k) { arr.push({ rel: k, type: v.type, size: v.size }); });
+  arr.sort(function (a, b) { return b.rel.length - a.rel.length; });
+  return arr;
+}
+function selTotal() { var t = 0; selected.forEach(function (v) { t += Math.max(v.size, 0); }); return t; }
+function updateBar() {
+  var n = selected.size;
+  var dirs = 0, files = 0;
+  selected.forEach(function (v) { if (v.type === 'dir') dirs++; else files++; });
+  barCnt.textContent = n ? ('선택 ' + n + '개 · 폴더 ' + dirs + ' / 파일 ' + files + ' · ' + fmtSize(selTotal())) : '타일을 클릭하여 삭제할 항목을 선택하세요';
+  delBtn.disabled = n === 0 || deleting;
+  scriptBtn.disabled = n === 0 || deleting;
+  clearBtn.disabled = n === 0 || deleting;
+}
+async function ensureHandle() {
+  if (rootHandle) return true;
+  if (!window.showDirectoryPicker) {
+    alert('이 브라우저는 직접 삭제를 지원하지 않습니다.\nChrome 또는 Edge에서 이 파일을 열어 주세요.\n(또는 "스크립트 저장"을 사용해 휴지통으로 이동하세요.)');
+    return false;
+  }
+  try { rootHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+  catch (err) { return false; }
+  if (rootHandle.name && ROOT_NAME && rootHandle.name !== ROOT_NAME) {
+    rootHandle = null;
+    alert('현재 화면의 폴더는 "' + ROOT_NAME + '"입니다.\n폴더 선택 창에서 같은 폴더를 선택해 주세요.');
+    return false;
+  }
+  return true;
+}
+async function doDelete() {
+  if (!selected.size || deleting) return;
+  var items = selectedItems();
+  var hasDir = false;
+  for (var i = 0; i < items.length; i++) if (items[i].type === 'dir') { hasDir = true; break; }
+  if (!(await ensureHandle())) return;
+  var msg = '선택한 항목 ' + items.length + '개 (' + fmtSize(selTotal()) + ')를 삭제합니다.';
+  if (hasDir) msg += '\n※ 선택된 폴더는 내용 전체와 함께 삭제됩니다.';
+  msg += '\n삭제된 항목은 휴지통에 들어가지 않고 즉시 사라집니다. 계속할까요?';
+  if (!confirm(msg)) return;
+  deleting = true;
+  updateBar();
+  delBtn.textContent = '삭제 중…';
+  var done = [], failed = [];
+  try {
+    for (var d = 0; d < items.length; d++) {
+      var it = items[d];
+      var segs = it.rel.split('/');
+      var name = segs.pop();
+      try {
+        var dh = rootHandle;
+        for (var s = 0; s < segs.length; s++) dh = await dh.getDirectoryHandle(segs[s]);
+        if (it.type === 'dir') await dh.removeEntry(name, { recursive: true });
+        else await dh.removeEntry(name);
+        done.push(it.rel);
+      } catch (err) { failed.push(it.rel); }
+    }
+  } catch (outer) {
+    alert('오류가 발생했습니다: ' + outer);
+  } finally {
+    deleting = false;
+    delBtn.textContent = '🗑 선택 삭제';
+  }
+  if (done.length) {
+    var gone = {};
+    for (var g = 0; g < done.length; g++) gone[done[g]] = true;
+    DATA = DATA.filter(function (x) {
+      if (gone[x.p]) return false;
+      for (var k in gone) if (x.p.indexOf(k + '/') === 0) return false;
+      return true;
+    });
+    ROOT = buildTree(DATA, ROOT_NAME);
+    selected.clear();
+    rebuild();
+    updateBar();
+  }
+  alert('삭제 완료: ' + done.length + '건' + (failed.length ? ('\n실패: ' + failed.length + '건 (이미 삭제했거나 사용 중일 수 있음)') : ''));
+}
+function psQuote(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
+function utf16leB64(str) {
+  var bin = '';
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    bin += String.fromCharCode(c & 0xff, (c >> 8) & 0xff);
+  }
+  return btoa(bin);
+}
+function absPathOf(rel) { return ROOT_PATH ? ROOT_PATH + '/' + rel : rel; }
+function download(name, text, mime) {
+  var blob = new Blob([text], { type: mime || 'application/octet-stream' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 3000);
+}
+function exportScript() {
+  if (!selected.size || deleting) return;
+  var items = selectedItems();
+  var plines = [];
+  for (var i = 0; i < items.length; i++) plines.push('  ' + psQuote(absPathOf(items[i].rel)) + (i < items.length - 1 ? ',' : ''));
+  var ps = [];
+  ps.push("$ErrorActionPreference = 'Continue'");
+  ps.push('Add-Type -AssemblyName Microsoft.VisualBasic');
+  ps.push('$files = @(');
+  ps.push(plines.join('\r\n'));
+  ps.push(')');
+  ps.push('$ok = 0; $fail = 0');
+  ps.push('foreach ($f in $files) {');
+  ps.push('  if (Test-Path -LiteralPath $f -PathType Container) {');
+  ps.push("    try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($f, 'OnlyErrorDialogs', 'SendToRecycleBin'); $ok++ } catch { $fail++ }");
+  ps.push('  } elseif (Test-Path -LiteralPath $f) {');
+  ps.push("    try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin'); $ok++ } catch { $fail++ }");
+  ps.push('  }');
+  ps.push('}');
+  ps.push("Write-Host ''");
+  ps.push("Write-Host ('휴지통 이동 완료: ' + $ok + '개 / 실패: ' + $fail + '개')");
+  ps.push("if ($ok -gt 0) { Start-Process explorer.exe 'shell:RecycleBinFolder' }");
+  ps.push("Read-Host '엔터 키를 눌러 창을 닫습니다' | Out-Null");
+  var psText = ps.join('\r\n');
+  var b64 = utf16leB64(psText);
+  var bat = '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + b64 + '\r\n';
+  if (bat.length > 7000) {
+    download('폴더정리.ps1', '\uFEFF' + psText, 'text/plain');
+    alert('선택 항목이 많아 .ps1 스크립트로 저장했습니다.\n저장된 "폴더정리.ps1"에서 마우스 오른쪽 클릭 → "PowerShell에서 실행"을 선택하세요.\n선택 항목은 휴지통으로 이동합니다.');
+  } else {
+    download('폴더정리.bat', bat, 'application/octet-stream');
+    alert('"폴더정리.bat" 스크립트를 저장했습니다 (기본 저장 위치: 다운로드 폴더).\n파일을 더블클릭하면 선택한 항목이 휴지통으로 이동합니다.');
+  }
+}
+
+function loadData(items, rootName, rootPath) {
+  DATA = items;
+  ROOT_NAME = rootName;
+  ROOT_PATH = rootPath;
+  SCAN_TIME = '방금 불러옴';
+  ROOT = buildTree(items, rootName);
+  rootNameEl.textContent = rootName;
+  document.title = '폴더 트리맵 · ' + rootName;
+  searchEl.value = '';
+  minSel.value = '0';
+  pinEl.innerHTML = '';
+  rootHandle = null;
+  selected.clear();
+  cleanMode = false;
+  cleanBtn.classList.remove('on');
+  document.body.classList.remove('cleanup');
+  updateBar();
+  rebuild();
+}
+function collectEntry(en, base, isRoot, out, cb) {
+  if (en.isFile) {
+    en.file(function (f) { out.push({ p: base + en.name, s: f.size }); cb(); }, function () { cb(); });
+    return;
+  }
+  if (!en.isDirectory) { cb(); return; }
+  var childBase = isRoot ? base : base + en.name + '/';
+  var reader = en.createReader();
+  var kids = [];
+  var finished = false;
+  function finish() {
+    if (finished) return;
+    finished = true;
+    if (!kids.length) { cb(); return; }
+    var left = kids.length;
+    for (var i = 0; i < kids.length; i++) {
+      collectEntry(kids[i], childBase, false, out, function () { if (--left === 0) cb(); });
+    }
+  }
+  (function next() {
+    reader.readEntries(function (batch) {
+      if (batch && batch.length) {
+        for (var b = 0; b < batch.length; b++) kids.push(batch[b]);
+        next();
+      } else finish();
+    }, function () { finish(); });
+  })();
+}
+
+searchEl = el('search');
+minSel = el('minSize');
+upBtn = el('upBtn');
+cleanBtn = el('cleanBtn');
+crumbEl = el('crumb');
+statsEl = el('stats');
+legendEl = el('legend');
+hoverEl = el('hoverInfo');
+pinEl = el('pinInfo');
+tipEl = el('tip');
+cv = el('cv');
+ov = el('ov');
+folderInput = el('folderInput');
+rootNameEl = el('rootName');
+matchEl = el('matchInfo');
+barCnt = el('barCnt');
+delBtn = el('delBtn');
+scriptBtn = el('scriptBtn');
+clearBtn = el('clearBtn');
+ctx = cv.getContext('2d');
+octx = ov.getContext('2d');
+rootNameEl.textContent = ROOT_NAME;
+document.title = '폴더 트리맵 · ' + ROOT_NAME;
+
+cv.addEventListener('mousemove', onMove);
+cv.addEventListener('mouseleave', function () { octx.clearRect(0, 0, W, H); tipEl.style.display = 'none'; });
+cv.addEventListener('click', onClick);
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && !(e.target && e.target.tagName === 'INPUT')) goUp();
+});
+upBtn.addEventListener('click', goUp);
+cleanBtn.addEventListener('click', function () {
+  cleanMode = !cleanMode;
+  cleanBtn.classList.toggle('on', cleanMode);
+  document.body.classList.toggle('cleanup', cleanMode);
+  if (!cleanMode) selected.clear();
+  updateBar();
+  draw();
+});
+delBtn.addEventListener('click', function () { doDelete(); });
+scriptBtn.addEventListener('click', exportScript);
+clearBtn.addEventListener('click', function () { selected.clear(); updateBar(); draw(); });
+window.addEventListener('resize', setupCanvas);
+searchEl.addEventListener('input', debounce(rebuild, 250));
+minSel.addEventListener('change', rebuild);
+crumbEl.addEventListener('click', function (e) {
+  var t = e.target;
+  if (t && t.classList && t.classList.contains('seg')) {
+    var i = parseInt(t.getAttribute('data-i'), 10);
+    if (!isNaN(i) && crumbChain[i]) { view = crumbChain[i]; updateCrumb(); draw(); }
+  }
+});
+folderInput.addEventListener('change', function () {
+  var fl = folderInput.files;
+  if (!fl || !fl.length) return;
+  var items = [];
+  var rootName = '';
+  for (var i = 0; i < fl.length; i++) {
+    var f = fl[i];
+    var rp = f.webkitRelativePath || f.name;
+    var segs = rp.split('/');
+    if (segs.length > 1) {
+      if (!rootName) rootName = segs[0];
+      var p = segs.slice(1).join('/');
+      if (p) items.push({ p: p, s: f.size });
+    } else {
+      items.push({ p: f.name, s: f.size });
+    }
+  }
+  if (!rootName) rootName = '선택한 폴더';
+  folderInput.value = '';
+  loadData(items, rootName, '');
+});
+var dragDepth = 0;
+document.addEventListener('dragover', function (e) { e.preventDefault(); });
+document.addEventListener('dragenter', function (e) { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+document.addEventListener('dragleave', function () { dragDepth--; if (dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+document.addEventListener('drop', function (e) {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove('dragging');
+  var dt = e.dataTransfer;
+  if (!dt || !dt.items) return;
+  var entries = [];
+  for (var i = 0; i < dt.items.length; i++) {
+    var it = dt.items[i];
+    if (it.kind === 'file' && it.webkitGetAsEntry) {
+      var en = it.webkitGetAsEntry();
+      if (en) entries.push(en);
+    }
+  }
+  if (!entries.length) return;
+  if (entries.length === 1 && entries[0].isDirectory) {
+    var rn = entries[0].name;
+    collectEntry(entries[0], '', true, [], function (list) { loadData(list, rn, ''); });
+  } else {
+    var left = entries.length, all = [];
+    for (var j = 0; j < entries.length; j++) {
+      collectEntry(entries[j], '', false, all, function () { if (--left === 0) loadData(all, '드롭한 항목', ''); });
+    }
+  }
+});
+updateBar();
+rebuild();
+setupCanvas();
+</script>
+</body>
+</html>
