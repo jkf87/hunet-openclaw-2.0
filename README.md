@@ -8,10 +8,11 @@ OpenClaw 2.0 활용 강좌의 자료 저장소입니다. 각 강의별 자료는
 |---|---|---|
 | 2강 | Gmail 새 메일 자동 알림 연동 (gog + Pub/Sub + hooks) | [2강/](./2강/) |
 | 4강 | 로컬 폴더 트리맵 뷰어 + 다운로드 폴더 자동 정리 (스캔·임베드·검증·중복·분류·넘버링) | [4강/](./4강/) |
+| 8강 | 브리핑을 스레드·인스타 게시물로 만들어 올리기 · 보리와 파랑이 카드뉴스와 쇼츠 | [8강/](./8강/) · [스킬 ZIP](https://github.com/jkf87/hunet-openclaw-2.0/releases/download/lesson-08-v1.0.0/bori-brief.zip) |
 
 ## 자료 사용 방법
 
-각 강의 폴더 안의 `skills/<스킬이름>/SKILL.md`는 OpenClaw 스킬 형식입니다. 실습 환경에 설치하려면:
+각 강의 폴더 안의 `<스킬이름>/SKILL.md`는 OpenClaw 스킬 형식입니다. 실습 환경에 설치하려면:
 
 ```powershell
 # 스킬 폴더를 OpenClaw 전역 스킬 루트로 복사

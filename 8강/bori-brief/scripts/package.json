@@ -1,0 +1,11 @@
+{
+  "name": "bori-brief-render",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {"node": ">=22"},
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
+    "@ffprobe-installer/ffprobe": "2.1.2"
+  }
+}
